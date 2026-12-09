@@ -395,6 +395,23 @@ pub struct Health {
     /// The account's engine session: READY, or DEGRADED while it reconnects to the broker.
     #[serde(default)]
     pub state: Option<String>,
+    /// While a connect is under way (`health` with `wake: false` on an account not connected yet).
+    #[serde(default)]
+    pub connecting: Option<Connecting>,
+}
+
+/// What a connect under way is doing. Stages, in order: `preparing`, `finding_server`, `logging_in`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Connecting {
+    pub stage: String,
+    /// Unix milliseconds when this stage began.
+    pub started_at: i64,
+    /// Which try this is, from 1.
+    pub attempt: u32,
+    /// True when the broker is slower to answer than usual.
+    #[serde(default)]
+    pub slow: Option<bool>,
 }
 
 /// Margin an order would need. `MarginFor::new("XAUUSD", Side::Buy, 0.1)` prices at the market.

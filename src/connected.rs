@@ -210,7 +210,7 @@ impl<T> Drop for Feed<T> {
 pub struct ConnectedAccount {
     handle: AccountHandle,
     core: Arc<AccountCore>,
-    account: Account,
+    pub(crate) account: Account,
     notice: Option<String>,
     created: bool,
 }

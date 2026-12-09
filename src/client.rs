@@ -259,7 +259,7 @@ impl OrderFill {
             return Err(Error::closed());
         }
         let added = self.add_account(&input).await?;
-        let account = ConnectedAccount::new(self.clone(), added);
+        let mut account = ConnectedAccount::new(self.clone(), added);
         self.shared.accounts.lock().unwrap().push(account.core());
         if self.transport == TradeTransport::Auto {
             // Opened now so the first order already has it; a failure just means REST until it is up.
@@ -310,6 +310,11 @@ impl OrderFill {
                 return Err(error);
             }
             tokio::time::sleep(poll.min(left)).await;
+        }
+        // The login fills in what only the broker knows (an empty label becomes the account's
+        // name), so hand back the account as it is now. A failed re-read keeps what we have.
+        if let Ok(fresh) = account.get().await {
+            account.account = fresh;
         }
         account.core().mark_ready();
         Ok(account)

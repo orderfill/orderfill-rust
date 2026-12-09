@@ -11,6 +11,7 @@ homepage = "https://orderfill.trade"
 documentation = "https://orderfill.trade/docs/sdks/rust"
 keywords = ["trading", "metatrader", "mt5", "forex", "api"]
 categories = ["api-bindings", "finance"]
+exclude = [".github/", "examples/conformance.rs", "tests/"]
 
 [dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }

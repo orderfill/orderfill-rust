@@ -75,6 +75,11 @@ async fn http(mut socket: TcpStream, world: Shared) {
             let key = text.lines().find_map(|l| l.to_lowercase().strip_prefix("idempotency-key: ").map(|v| v.trim().to_string())).unwrap_or_default();
             w.rest_keys.push(key);
             (200, json!({ "result": { "ok": true, "ticket": "rest-1", "price": 1.1, "message": "" } }).to_string())
+        } else if method == "GET" && path == format!("/v1/accounts/{ID}") {
+            // After the login the broker's name is known (an empty label is filled from it).
+            let mut fresh = account();
+            fresh["label"] = json!("JOHN DOE");
+            (200, json!({ "account": fresh }).to_string())
         } else if path == format!("/v1/accounts/{ID}/executions") {
             (200, json!({ "executions": [] }).to_string())
         } else {
@@ -226,6 +231,15 @@ async fn connect_twice_is_the_same_account_and_waits_until_it_can_trade() {
     assert_eq!(again.id(), first.id());
     assert!(!again.created());
     assert_eq!(again.account().login, "49867700");
+    client.close().await;
+}
+
+#[tokio::test]
+async fn connect_hands_back_the_account_as_it_is_after_the_login() {
+    let (base, _world) = stand_in().await;
+    let client = OrderFill::with_base_url("t", base);
+    let account = client.connect(input()).await.unwrap();
+    assert_eq!(account.account().label.as_deref(), Some("JOHN DOE"));
     client.close().await;
 }
 
