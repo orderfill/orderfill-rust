@@ -25,7 +25,7 @@ mod error;
 mod stream;
 mod types;
 
-pub use client::{AccountHandle, Brokers, ClosePositions, Keys, Modify, ModifyOrder, OrderFill, TeamApi, TradeTransport, DEFAULT_BASE_URL};
+pub use client::{AccountHandle, Brokers, ClosePosition, ClosePositions, Keys, ModifyOrder, ModifyPosition, OrderFill, TeamApi, TradeTransport, DEFAULT_BASE_URL};
 pub use error::{Error, ErrorCode, Result};
 pub use connected::{AccountState, ConnectedAccount, Feed, TickOptions};
 pub use stream::{OrderFillStream, StreamOptions, Subscription, DEFAULT_STREAM_URL};

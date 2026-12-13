@@ -1,14 +1,14 @@
 [package]
 name = "orderfill"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 rust-version = "1.75"
-description = "OrderFill: trade your own MT5 account from anywhere, by canonical symbol name"
+description = "Client for OrderFill, the trading API for quantitative and automated trading"
 license-file = "LICENSE"
 repository = "https://github.com/orderfill/orderfill-rust"
 readme = "README.md"
 homepage = "https://orderfill.trade"
-documentation = "https://orderfill.trade/docs/sdks/rust"
+documentation = "https://docs.orderfill.trade/sdks/rust"
 keywords = ["trading", "metatrader", "mt5", "forex", "api"]
 categories = ["api-bindings", "finance"]
 exclude = [".github/", "examples/conformance.rs", "tests/"]

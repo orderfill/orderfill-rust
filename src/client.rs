@@ -696,24 +696,45 @@ impl AccountHandle {
 
     /// Move a pending order's price or stops. Anything left as None is kept.
     pub async fn modify_order(&self, ticket: &str, changes: &ModifyOrder, idempotency_key: Option<&str>) -> Result<OrderResult> {
-        let body = present(json!({ "price": changes.price, "stopLoss": changes.stop_loss, "takeProfit": changes.take_profit }));
+        let body = present(json!({
+            "price": changes.price,
+            "stopLoss": changes.stop_loss,
+            "stopLossPips": changes.stop_loss_pips,
+            "stopLossPercent": changes.stop_loss_percent,
+            "takeProfit": changes.take_profit,
+            "takeProfitPips": changes.take_profit_pips,
+            "takeProfitPercent": changes.take_profit_percent,
+        }));
         let request = Request { body: Some(body), idempotency_key: Some(key_or_new(idempotency_key)), ..Default::default() };
         let ws = self.ws("orders.modify", &request, with_ticket(ticket, body_of(&request)));
         self.client.trade(self.socket, ws, Method::PATCH, &self.path(&format!("/orders/{}", segment(ticket))), request).await
     }
 
-    pub async fn modify_position(&self, ticket: &str, changes: &Modify, idempotency_key: Option<&str>) -> Result<OrderResult> {
-        let body = present(json!({ "stopLoss": changes.stop_loss, "takeProfit": changes.take_profit }));
+    pub async fn modify_position(&self, ticket: &str, changes: &ModifyPosition, idempotency_key: Option<&str>) -> Result<OrderResult> {
+        let body = present(json!({
+            "stopLoss": changes.stop_loss,
+            "stopLossPips": changes.stop_loss_pips,
+            "stopLossPercent": changes.stop_loss_percent,
+            "takeProfit": changes.take_profit,
+            "takeProfitPips": changes.take_profit_pips,
+            "takeProfitPercent": changes.take_profit_percent,
+        }));
         let request = Request { body: Some(body), idempotency_key: Some(key_or_new(idempotency_key)), ..Default::default() };
         let ws = self.ws("positions.modify", &request, with_ticket(ticket, body_of(&request)));
         self.client.trade(self.socket, ws, Method::PATCH, &self.path(&format!("/positions/{}", segment(ticket))), request).await
     }
 
-    /// Close at market, or part of it with `volume`.
-    pub async fn close_position(&self, ticket: &str, volume: Option<f64>, idempotency_key: Option<&str>) -> Result<OrderResult> {
-        let query = volume.map(|v| vec![("volume", v.to_string())]).unwrap_or_default();
+    /// Close at market: all of it, some lots, or a percent. See `ClosePosition`.
+    pub async fn close_position(&self, ticket: &str, how: &ClosePosition, idempotency_key: Option<&str>) -> Result<OrderResult> {
+        let mut query = Vec::new();
+        if let Some(v) = how.volume {
+            query.push(("volume", v.to_string()));
+        }
+        if let Some(p) = how.percent {
+            query.push(("percent", p.to_string()));
+        }
         let request = Request { query, idempotency_key: Some(key_or_new(idempotency_key)), ..Default::default() };
-        let ws = self.ws("positions.close", &request, present(json!({ "ticket": ticket, "volume": volume })));
+        let ws = self.ws("positions.close", &request, present(json!({ "ticket": ticket, "volume": how.volume, "percent": how.percent })));
         self.client.trade(self.socket, ws, Method::DELETE, &self.path(&format!("/positions/{}", segment(ticket))), request).await
     }
 
@@ -727,9 +748,12 @@ impl AccountHandle {
         if let Some(filter) = options.filter {
             query.push(("filter", filter.as_str().to_string()));
         }
+        if let Some(percent) = options.percent {
+            query.push(("percent", percent.to_string()));
+        }
         let request = Request { query, idempotency_key: Some(key_or_new(idempotency_key)), ..Default::default() };
         let filter = options.filter.map(|f| f.as_str());
-        let ws = self.ws("positions.closeAll", &request, present(json!({ "symbol": options.symbol, "filter": filter })));
+        let ws = self.ws("positions.closeAll", &request, present(json!({ "symbol": options.symbol, "filter": filter, "percent": options.percent })));
         self.client.trade(self.socket, ws, Method::DELETE, &self.path("/positions"), request).await
     }
 
@@ -749,7 +773,10 @@ impl AccountHandle {
     }
 
     async fn close_filtered(&self, symbol: Option<&str>, filter: CloseFilter, idempotency_key: Option<&str>) -> Result<CloseSummary> {
-        let options = ClosePositions { symbol: symbol.map(String::from), filter: Some(filter) };
+        let mut options = ClosePositions::new().filter(filter);
+        if let Some(symbol) = symbol {
+            options = options.symbol(symbol);
+        }
         self.close_positions(&options, idempotency_key).await
     }
 }
@@ -765,26 +792,125 @@ fn range_query<'a>(from: Option<&str>, to: Option<&str>) -> Vec<(&'a str, String
     query
 }
 
-/// Stop-loss and take-profit changes. At least one must be set.
+/// Stop changes for an open position. Each stop is one way only: price, pips or percent.
+/// `ModifyPosition::new().stop_loss_pips(15.0)`.
 #[derive(Debug, Clone, Default)]
-pub struct Modify {
+#[non_exhaustive]
+pub struct ModifyPosition {
     pub stop_loss: Option<f64>,
+    pub stop_loss_pips: Option<f64>,
+    pub stop_loss_percent: Option<f64>,
     pub take_profit: Option<f64>,
+    pub take_profit_pips: Option<f64>,
+    pub take_profit_percent: Option<f64>,
 }
 
-/// A pending order's new price and stops. At least one must be set.
+/// A pending order's new price and stops. Anything left as None is kept.
+/// `ModifyOrder::new().price(1.074).stop_loss_pips(20.0)`.
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct ModifyOrder {
     pub price: Option<f64>,
     pub stop_loss: Option<f64>,
+    pub stop_loss_pips: Option<f64>,
+    pub stop_loss_percent: Option<f64>,
     pub take_profit: Option<f64>,
+    pub take_profit_pips: Option<f64>,
+    pub take_profit_percent: Option<f64>,
+}
+
+macro_rules! stop_setters {
+    () => {
+        pub fn new() -> Self {
+            Self::default()
+        }
+        pub fn stop_loss(mut self, price: f64) -> Self {
+            self.stop_loss = Some(price);
+            self
+        }
+        pub fn stop_loss_pips(mut self, pips: f64) -> Self {
+            self.stop_loss_pips = Some(pips);
+            self
+        }
+        pub fn stop_loss_percent(mut self, percent: f64) -> Self {
+            self.stop_loss_percent = Some(percent);
+            self
+        }
+        pub fn take_profit(mut self, price: f64) -> Self {
+            self.take_profit = Some(price);
+            self
+        }
+        pub fn take_profit_pips(mut self, pips: f64) -> Self {
+            self.take_profit_pips = Some(pips);
+            self
+        }
+        pub fn take_profit_percent(mut self, percent: f64) -> Self {
+            self.take_profit_percent = Some(percent);
+            self
+        }
+    };
+}
+
+impl ModifyPosition {
+    stop_setters!();
+}
+
+impl ModifyOrder {
+    stop_setters!();
+    pub fn price(mut self, price: f64) -> Self {
+        self.price = Some(price);
+        self
+    }
+}
+
+/// How much of one position `close_position` closes: all of it, some lots, or a percent
+/// (above 0, at most 100, rounded down to the lot step). Lots or percent, not both.
+#[derive(Debug, Clone, Default)]
+#[non_exhaustive]
+pub struct ClosePosition {
+    pub volume: Option<f64>,
+    pub percent: Option<f64>,
+}
+
+impl ClosePosition {
+    /// The whole position.
+    pub fn all() -> Self {
+        Self::default()
+    }
+    pub fn lots(volume: f64) -> Self {
+        Self { volume: Some(volume), ..Self::default() }
+    }
+    pub fn percent(percent: f64) -> Self {
+        Self { percent: Some(percent), ..Self::default() }
+    }
 }
 
 /// Which positions `close_positions` closes. The default closes everything.
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct ClosePositions {
     pub symbol: Option<String>,
     pub filter: Option<CloseFilter>,
+    pub percent: Option<f64>,
+}
+
+impl ClosePositions {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn symbol(mut self, symbol: impl Into<String>) -> Self {
+        self.symbol = Some(symbol.into());
+        self
+    }
+    pub fn filter(mut self, filter: CloseFilter) -> Self {
+        self.filter = Some(filter);
+        self
+    }
+    /// Close this share of every matching position (above 0, at most 100).
+    pub fn percent(mut self, percent: f64) -> Self {
+        self.percent = Some(percent);
+        self
+    }
 }
 
 pub struct Brokers<'a> {

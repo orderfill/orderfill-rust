@@ -503,8 +503,12 @@ pub struct SymbolsQuery {
 }
 
 /// An order. `PlaceOrder::market("XAUUSD", Side::Buy, 0.1).stop_loss(2300.0)`.
+///
+/// Each stop is given one way only: a price (`stop_loss`), a distance in pips
+/// (`stop_loss_pips`) or a percent of the entry price (`stop_loss_percent`). The same for take profit.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct PlaceOrder {
     /// Canonical (`XAUUSD`) or the broker's exact name. Never write a suffix yourself.
     pub symbol: String,
@@ -518,6 +522,14 @@ pub struct PlaceOrder {
     pub stop_loss: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub take_profit: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub stop_loss_pips: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub stop_loss_percent: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub take_profit_pips: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub take_profit_percent: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
     /// MetaTrader magic number. OrderFill stamps 20250101 when you give none.
@@ -539,6 +551,10 @@ impl PlaceOrder {
             price: None,
             stop_loss: None,
             take_profit: None,
+            stop_loss_pips: None,
+            stop_loss_percent: None,
+            take_profit_pips: None,
+            take_profit_percent: None,
             comment: None,
             magic: None,
         }
@@ -557,6 +573,22 @@ impl PlaceOrder {
         self.take_profit = Some(price);
         self
     }
+    pub fn stop_loss_pips(mut self, pips: f64) -> Self {
+        self.stop_loss_pips = Some(pips);
+        self
+    }
+    pub fn stop_loss_percent(mut self, percent: f64) -> Self {
+        self.stop_loss_percent = Some(percent);
+        self
+    }
+    pub fn take_profit_pips(mut self, pips: f64) -> Self {
+        self.take_profit_pips = Some(pips);
+        self
+    }
+    pub fn take_profit_percent(mut self, percent: f64) -> Self {
+        self.take_profit_percent = Some(percent);
+        self
+    }
     pub fn comment(mut self, comment: impl Into<String>) -> Self {
         self.comment = Some(comment.into());
         self
@@ -568,6 +600,7 @@ impl PlaceOrder {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct OrderResult {
     /// False is the broker declining (market closed, no margin), not an error.
     pub ok: bool,
@@ -580,6 +613,15 @@ pub struct OrderResult {
     /// Where the time went, when the server says (older servers do not).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timings: Option<OrderTimings>,
+    /// The stop loss price that was set. Absent on older servers.
+    #[serde(rename = "stopLoss", default, skip_serializing_if = "Option::is_none")]
+    pub stop_loss: Option<f64>,
+    /// The take profit price that was set. Absent on older servers.
+    #[serde(rename = "takeProfit", default, skip_serializing_if = "Option::is_none")]
+    pub take_profit: Option<f64>,
+    /// The lots a close actually closed. Absent on older servers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<f64>,
 }
 
 /// Milliseconds: the whole call on OrderFill's side, its own share, the engine, and the broker.
@@ -608,6 +650,7 @@ pub struct CloseFailure {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct CloseSummary {
     pub ok: bool,
     pub requested: u32,

@@ -4,7 +4,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use orderfill::{AccountChanges, ClosePositions, CloseFilter, ErrorCode, Modify, OrderFill, PlaceOrder, Side, Transport};
+use orderfill::{AccountChanges, CloseFilter, ClosePosition, ClosePositions, ErrorCode, ModifyPosition, OrderFill, PlaceOrder, Side, Transport};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -93,13 +93,33 @@ async fn every_call_that_changes_the_account_carries_a_key() {
     let client = OrderFill::with_base_url("k", url);
     let account = client.account("acc-1");
     account.cancel_order("9", None).await.unwrap();
-    account.modify_position("9", &Modify { stop_loss: Some(1.0), ..Default::default() }, None).await.unwrap();
-    account.close_position("9", Some(0.05), None).await.unwrap();
-    account.close_positions(&ClosePositions { filter: Some(CloseFilter::Losing), ..Default::default() }, None).await.unwrap();
+    account.modify_position("9", &ModifyPosition::new().stop_loss(1.0), None).await.unwrap();
+    account.close_position("9", &ClosePosition::lots(0.05), None).await.unwrap();
+    account.close_positions(&ClosePositions::new().filter(CloseFilter::Losing), None).await.unwrap();
     let seen = seen.lock().unwrap();
     assert!(seen.iter().all(|s| s.header("idempotency-key").is_some()));
     assert!(seen[2].request_line.contains("volume=0.05"));
     assert!(seen[3].request_line.contains("filter=losing"));
+}
+
+#[tokio::test]
+async fn stops_in_pips_and_percent_and_closing_by_percent_reach_the_server() {
+    let summary = r#"{"result":{"ok":true,"requested":0,"closed":0,"pending":[],"failures":[],"message":"closed 0/0"}}"#;
+    let (url, seen) = server(vec![(200, RESULT), (200, RESULT), (200, RESULT), (200, summary)]).await;
+    let account = OrderFill::with_base_url("k", url).account("acc-1");
+    let order = PlaceOrder::market("XAUUSD", Side::Buy, 0.1).stop_loss_pips(20.0).take_profit_percent(1.0);
+    account.place_order(&order, None).await.unwrap();
+    account.modify_position("9", &ModifyPosition::new().stop_loss_pips(15.0), None).await.unwrap();
+    account.close_position("9", &ClosePosition::percent(50.0), None).await.unwrap();
+    account.close_positions(&ClosePositions::new().symbol("XAUUSD").percent(50.0), None).await.unwrap();
+    let seen = seen.lock().unwrap();
+    let placed: serde_json::Value = serde_json::from_str(&seen[0].body).unwrap();
+    assert_eq!(placed["stopLossPips"], 20.0);
+    assert_eq!(placed["takeProfitPercent"], 1.0);
+    let modified: serde_json::Value = serde_json::from_str(&seen[1].body).unwrap();
+    assert_eq!(modified, serde_json::json!({ "stopLossPips": 15.0 }));
+    assert!(seen[2].request_line.contains("percent=50"));
+    assert!(seen[3].request_line.contains("percent=50") && seen[3].request_line.contains("symbol=XAUUSD"));
 }
 
 #[tokio::test]

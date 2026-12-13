@@ -31,7 +31,7 @@ accounts on the *same* server, because it depends on the account's group.
 
 ```toml
 [dependencies]
-orderfill = "0.1"
+orderfill = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -138,12 +138,20 @@ official SDK, in Rust's case.
 | `account.place_order(&PlaceOrder::market/limit/stop(…), key)` | Place an order. |
 | `account.check_order(&order)` | What the broker would say, margin included. Needs only `read`. |
 | `account.cancel_order(ticket, key)` | Cancel a working order. |
-| `account.modify_order(ticket, &ModifyOrder { … }, key)` | Move a pending order's price or stops. |
-| `account.modify_position(ticket, &Modify { … }, key)` | Move stops. |
-| `account.close_position(ticket, volume, key)` | Close all or part of a position. |
-| `account.close_positions(&ClosePositions { symbol, filter }, key)` | Bulk close. |
+| `account.modify_order(ticket, &ModifyOrder::new().price(…).stop_loss_pips(…), key)` | Move a pending order's price or stops. |
+| `account.modify_position(ticket, &ModifyPosition::new().stop_loss_pips(…), key)` | Move stops (price, `_pips` or `_percent`). |
+| `account.close_position(ticket, &ClosePosition::all() / lots(…) / percent(…), key)` | Close all or part of a position. |
+| `account.close_positions(&ClosePositions::new().symbol(…).filter(…).percent(…), key)` | Bulk close. |
 | `account.close_all` / `close_profitable` / `close_losing(symbol, key)` | The same, by filter. |
 | `account.set_symbol_map(&map)` | Your broker's spellings for canonical names, tried in order. Also `Connect { symbol_map, .. }`. |
+
+A stop can be a price (`stop_loss`), a distance in pips (`stop_loss_pips`) or a percent of the entry price (`stop_loss_percent`); the same for take profit. Give each stop one way only. A close can be by lots or by percent, not both.
+
+```rust
+let order = PlaceOrder::market("XAUUSD", Side::Buy, 0.1).stop_loss_pips(20.0).take_profit_percent(1.0);
+account.place_order(&order, None).await?;
+account.close_position(&ticket, &ClosePosition::percent(50.0), None).await?; // half, rounded down to the lot step
+```
 
 **Team**: `client.team().get()`, `.mine()`, `.invite(email, Some(role) | None)`, `.revoke_invite(id)`,
 `.accept(token)`, `.set_role(user_id, role)`, `.remove(user_id)`, `.invoices()`.
@@ -182,7 +190,7 @@ cargo add orderfill
 
 ## Help
 
-Docs: <https://orderfill.trade/docs>. Questions and problems: <support@orderfill.trade>.
+Docs: <https://docs.orderfill.trade>. Questions and problems: <support@orderfill.trade>.
 
 ## Licence
 
